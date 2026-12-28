@@ -52,3 +52,11 @@ caption style are in `video_settings.json`.
 
 Needs these repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
 `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, and optionally `R2_PUBLIC_URL`.
+
+### Captions and music
+
+- Each word turns fully bright as it is spoken. Words still to come are faded;
+  change `upcoming_opacity` in `video_settings.json` (1 = no fading).
+- Slow background music plays under the voice. A larger `below_voice_db` makes it quieter.
+- By default the music is composed by `music.py`. To use your own, put audio files
+  in a `music/` folder (one is picked at random). Only use tracks you have the right to publish.

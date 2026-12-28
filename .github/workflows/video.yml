@@ -60,6 +60,9 @@ jobs:
           done
           sha256sum -c models.sha256
 
+      - name: Add word timing to the voice model
+        run: python add_timings.py models/kokoro-v1.0.onnx models/kokoro-timed.onnx
+
       - name: Make and upload videos
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

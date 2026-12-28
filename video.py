@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make a captioned video: narration, stock clips and sentence captions."""
 import argparse
+import difflib
 import json
 import random
 import re
@@ -14,6 +15,7 @@ import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro
 
+from music import add_music
 from narrate import parse_script, voice_style
 
 ROOT = Path(__file__).resolve().parent
@@ -27,13 +29,41 @@ def run(*cmd):
 
 # ---------- voice ----------
 
+def phonemes_only(text):
+    return "".join(c for c in text if c not in " .,;:!?…—\"“”()-ˈˌ")
+
+
+def word_starts(kokoro, sentence, spoken, lang):
+    """When each written word of a sentence starts, in seconds."""
+    heard = [(p.phoneme, p.start) for p in spoken if phonemes_only(p.phoneme)]
+    expected = [phonemes_only(kokoro.tokenizer.phonemize(w, lang)) for w in sentence.split()]
+    offsets = np.cumsum([0] + [len(e) for e in expected])[:-1]
+    # Words can sound slightly different in context, so match them loosely.
+    blocks = difflib.SequenceMatcher(None, "".join(expected), "".join(h[0] for h in heard),
+                                     autojunk=False).get_opcodes()
+    starts, latest = [], 0.0
+    for offset in offsets:
+        position = len(heard) - 1
+        for _, a, a_end, b, b_end in blocks:
+            if a <= offset < a_end:
+                position = b + int((offset - a) * (b_end - b) / (a_end - a))
+                break
+        latest = max(latest, heard[min(position, len(heard) - 1)][1])
+        starts.append(latest)
+    return starts
+
+
 def make_voice(script, settings, voice_cfg, models, wav_path):
-    """Read the script one sentence at a time. Return [(sentence, start, end, pause)]."""
-    kokoro = Kokoro(str(models / "kokoro-v1.0.onnx"), str(models / "voices-v1.0.bin"))
+    """Read the script one sentence at a time.
+
+    Returns [(sentence, start, end, pause, word_start_times)] and the total length.
+    """
+    kokoro = Kokoro(str(models / "kokoro-timed.onnx"), str(models / "voices-v1.0.bin"))
     voice = voice_cfg["voices"][settings["voice"]]
     style = voice_style(kokoro, voice["mix"])
     paragraphs = parse_script(script.read_text(encoding="utf-8-sig"),
                               voice_cfg["paragraph_pause"], voice_cfg["end_pause"])
+    paragraphs[-1][1] = settings["end_pause"]
     sentences = []
     for text, paragraph_pause in paragraphs:
         parts = SENTENCE_END.split(text)
@@ -43,14 +73,18 @@ def make_voice(script, settings, voice_cfg, models, wav_path):
 
     chunks, timings, samples, rate = [], [], 0, 24000
     for number, (sentence, pause) in enumerate(sentences, 1):
-        audio, rate = kokoro.create(sentence, voice=style, speed=voice_cfg["speed"],
-                                    lang=voice["lang"])
+        # No added pauses: the audio is then the same as the approved voice.
+        audio, rate, spoken = kokoro.create_timed(
+            sentence, voice=style, speed=voice_cfg["speed"], lang=voice["lang"],
+            sentence_pause=0, clause_pause=0)
         audio = audio.copy()
         fade = int(voice_cfg["fade_seconds"] * rate)
         audio[:fade] *= np.linspace(0, 1, fade)
         audio[-fade:] *= np.linspace(1, 0, fade)
         gap = np.zeros(int(pause * rate), dtype=audio.dtype)
-        timings.append((sentence, samples / rate, (samples + len(audio)) / rate, pause, audio))
+        begin = samples / rate
+        starts = [begin + t for t in word_starts(kokoro, sentence, spoken, voice["lang"])]
+        timings.append((sentence, begin, (samples + len(audio)) / rate, pause, starts))
         chunks += [audio, gap]
         samples += len(audio) + len(gap)
         if number % 20 == 0 or number == len(sentences):
@@ -63,16 +97,6 @@ def make_voice(script, settings, voice_cfg, models, wav_path):
 
 
 # ---------- captions ----------
-
-def nearest_quiet(audio, rate, guess, reach=0.8):
-    """Move a caption change to a real breath in the audio, if there is one nearby."""
-    frame = int(0.04 * rate)
-    low, high = max(0, int((guess - reach) * rate)), min(len(audio) - frame, int((guess + reach) * rate))
-    quiet = 0.12 * np.sqrt(np.mean(audio ** 2))
-    found = [(i + frame / 2) / rate for i in range(low, high, frame // 4)
-             if np.sqrt(np.mean(audio[i:i + frame] ** 2)) < quiet]
-    return min(found, key=lambda t: abs(t - guess)) if found else guess
-
 
 def best_break(text):
     """Position of the space to split at: near the middle, after punctuation if possible."""
@@ -105,24 +129,40 @@ def two_lines(text, per_line):
     return [text] if i is None else [text[:i], text[i + 1:]]
 
 
-def build_cues(timings, per_line, rate=24000):
-    """One cue per sentence. Long sentences become several, timed by their length."""
+def build_cues(timings, per_line):
+    """One cue per sentence. Long sentences become several.
+
+    Returns [(start, end, lines, word_start_times)].
+    """
     cues = []
-    for sentence, start, end, pause, audio in timings:
+    for sentence, start, end, pause, starts in timings:
         clean = re.sub(r"[{}\\]", "", sentence).replace("...", "…")
         parts = split_cue(clean, per_line * 2)
-        total = sum(len(p) for p in parts)
-        at, spoken = start, 0
+        first = 0
         for i, part in enumerate(parts):
-            spoken += len(part)
-            stop = end
-            if i < len(parts) - 1:
-                stop = start + nearest_quiet(audio, rate, (end - start) * spoken / total)
-                stop = max(stop, at + 0.8)
-            tail = min(pause, 0.4) if i == len(parts) - 1 else 0
-            cues.append((at, stop + tail, two_lines(part, per_line)))
-            at = stop
+            count = len(part.split())
+            times = list(starts[first:first + count])
+            first += count
+            last = i == len(parts) - 1
+            begin = start if i == 0 else times[0]
+            stop = end + min(pause, 0.4) if last else starts[first]
+            times[0] = begin
+            cues.append((begin, stop, two_lines(part, per_line), times))
     return cues
+
+
+def highlighted(lines, spoken, dim):
+    """Caption text with the first `spoken` words bright and the rest faded."""
+    number, out = 0, []
+    for line in lines:
+        words = []
+        for word in line.split():
+            if number == spoken:
+                word = f"{{\\1a&H{dim:02X}&}}" + word
+            words.append(word)
+            number += 1
+        out.append(" ".join(words))
+    return "\\N".join(out)
 
 
 def timestamp(seconds, ass):
@@ -151,14 +191,19 @@ Style: Default,{c['font']},{c['size']},&H00FFFFFF,&H00FFFFFF,&H00101010,&H800000
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    events = "".join(
-        f"Dialogue: 0,{timestamp(a, True)},{timestamp(b, True)},Default,,0,0,0,,"
-        + "\\N".join(lines) + "\n"
-        for a, b, lines in cues)
+    dim = round(255 * (1 - c["upcoming_opacity"]))  # ASS counts transparency
+    events = []
+    for begin, stop, lines, times in cues:
+        for k, at in enumerate(times):
+            until = times[k + 1] if k + 1 < len(times) else stop
+            if timestamp(at, True) != timestamp(until, True):
+                events.append(f"Dialogue: 0,{timestamp(at, True)},{timestamp(until, True)},"
+                              f"Default,,0,0,0,,{highlighted(lines, k + 1, dim)}\n")
+    events = "".join(events)
     ass_path.write_text(header + events, encoding="utf-8")
     srt_path.write_text("".join(
         f"{n}\n{timestamp(a, False)} --> {timestamp(b, False)}\n" + "\n".join(lines) + "\n\n"
-        for n, (a, b, lines) in enumerate(cues, 1)), encoding="utf-8")
+        for n, (a, b, lines, _) in enumerate(cues, 1)), encoding="utf-8")
 
 
 # ---------- clips ----------
@@ -296,9 +341,12 @@ def main():
     cues = build_cues(timings, settings["captions"]["chars_per_line"])
     write_captions(cues, settings, ass, args.out / f"{name}.srt")
 
+    mix = work / "mix.wav"
+    add_music(wav, mix, ROOT / "music", settings["music"], rng)
+
     segments = collect_segments(args.catalog, settings, duration, work, rng)
     video = args.out / f"{name}.mp4"
-    render(segments, wav, ass, duration, settings, work, video)
+    render(segments, mix, ass, duration, settings, work, video)
     (args.out / f"{name}.clips.txt").write_text(
         f"seed {seed}\n" + "".join(f"{s[2].get('page_url') or s[2]['video_url']}\n" for s in segments),
         encoding="utf-8")
