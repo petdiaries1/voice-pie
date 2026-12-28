@@ -9,7 +9,8 @@ from pathlib import Path
 import boto3
 from botocore.config import Config
 
-TYPES = {".mp4": "video/mp4", ".srt": "application/x-subrip", ".txt": "text/plain"}
+TYPES = {".mp4": "video/mp4", ".srt": "application/x-subrip", ".txt": "text/plain",
+         ".json": "application/json"}
 
 
 def setting(name):
@@ -19,12 +20,8 @@ def setting(name):
     return value
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("files", nargs="*", type=Path)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-
+def connect():
+    """Return (client, bucket name) for the R2 bucket."""
     bucket = setting("R2_BUCKET_NAME")
     client = boto3.client(
         "s3",
@@ -36,6 +33,16 @@ def main():
                       response_checksum_validation="when_required",
                       retries={"max_attempts": 8, "mode": "adaptive"}),
     )
+    return client, bucket
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    client, bucket = connect()
 
     if args.check:
         client.put_object(Bucket=bucket, Key=".write-check", Body=b"ok")

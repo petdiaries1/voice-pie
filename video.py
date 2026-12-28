@@ -2,6 +2,7 @@
 """Make a captioned video: narration, stock clips and sentence captions."""
 import argparse
 import difflib
+import hashlib
 import json
 import random
 import re
@@ -16,7 +17,7 @@ import soundfile as sf
 from kokoro_onnx import Kokoro
 
 from music import add_music
-from narrate import parse_script, voice_style
+from narrate import parse_script, split_front_matter, voice_style
 
 ROOT = Path(__file__).resolve().parent
 # A sentence ends at . ! or ? when a capital letter or a quote follows.
@@ -331,6 +332,7 @@ def main():
     rng = random.Random(seed)
 
     name = args.script.stem
+    details, body = split_front_matter(args.script.read_text(encoding="utf-8-sig"))
     work = args.out / f"work_{name}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -350,6 +352,13 @@ def main():
     (args.out / f"{name}.clips.txt").write_text(
         f"seed {seed}\n" + "".join(f"{s[2].get('page_url') or s[2]['video_url']}\n" for s in segments),
         encoding="utf-8")
+    # Only videos with a title get this file, and only those are uploaded to YouTube.
+    details_file = args.out / f"{name}.json"
+    details_file.unlink(missing_ok=True)
+    if details.get("title"):
+        spoken = " ".join(body.split()).lower()
+        details["script_hash"] = hashlib.sha256(spoken.encode("utf-8")).hexdigest()
+        details_file.write_text(json.dumps(details, ensure_ascii=False, indent=2), encoding="utf-8")
     shutil.rmtree(work)
     print(f"::notice::{name}: {len(segments)} clips, video is {video.stat().st_size / 1e9:.2f} GB")
 

@@ -83,6 +83,9 @@ jobs:
           for script in "${files[@]}"; do
             name=$(basename "$script" .txt)
             python video.py "$script"
-            python upload_r2.py -- "out/$name.mp4" "out/$name.srt" "out/$name.clips.txt"
+            upload=("out/$name.mp4" "out/$name.srt" "out/$name.clips.txt")
+            # Last, so the YouTube uploader only sees videos that are complete.
+            if [ -f "out/$name.json" ]; then upload+=("out/$name.json"); fi
+            python upload_r2.py -- "${upload[@]}"
             rm -f "out/$name.mp4"
           done

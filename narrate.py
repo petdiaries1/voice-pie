@@ -15,12 +15,60 @@ ROOT = Path(__file__).resolve().parent
 PAUSE = re.compile(r"^\[pause\s+(\d+(?:\.\d+)?)\]$", re.IGNORECASE)
 
 
+def split_front_matter(text):
+    """Split the optional --- block at the top (title, description, tags) from the script.
+
+    Returns (details, body). The details are never read aloud.
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines or lines[0].strip() != "---":
+        return {}, "\n".join(lines)
+    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if end is None:
+        raise SystemExit("The block at the top starts with --- but has no closing --- line.")
+
+    fields, key = {}, None
+    for line in lines[1:end]:
+        match = re.match(r"^(title|description|tags):\s*(.*)$", line, re.IGNORECASE)
+        if match:
+            key = match.group(1).lower()
+            fields[key] = [] if match.group(2) in ("", "|") else [match.group(2)]
+        elif key:
+            fields[key].append(line.strip())
+        elif line.strip():
+            raise SystemExit(f"Unknown line in the top block: {line!r}")
+
+    details = {k: "\n".join(v).strip() for k, v in fields.items()}
+    if "title" in details:
+        details["title"] = " ".join(details["title"].split())
+    details["tags"] = [t.strip() for t in details.get("tags", "").replace("\n", ",").split(",")
+                       if t.strip()]
+    check_youtube_limits(details)
+    return details, "\n".join(lines[end + 1:])
+
+
+def check_youtube_limits(details):
+    """Stop before any long work if YouTube would refuse these details."""
+    title, description = details.get("title", ""), details.get("description", "")
+    if len(title) > 100:
+        raise SystemExit(f"The title is {len(title)} characters. YouTube allows 100.")
+    if len(description.encode("utf-8")) > 5000:
+        raise SystemExit("The description is too long. YouTube allows 5000 bytes.")
+    if any(c in title + description for c in "<>"):
+        raise SystemExit("YouTube does not allow < or > in the title or description.")
+    if sum(len(t) + 3 for t in details["tags"]) > 500:
+        raise SystemExit("The tags are too long. YouTube allows about 500 characters in total.")
+
+
 def parse_script(text, paragraph_pause, end_pause):
     """Return [(paragraph, pause_after_seconds), ...].
 
     A blank line ends a paragraph. A line such as [pause 1.4] ends it too,
     and sets the length of that pause.
     """
+    text = split_front_matter(text)[1]
     parts, lines = [], []
 
     def flush():

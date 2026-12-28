@@ -60,3 +60,30 @@ Needs these repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
 - Slow background music plays under the voice. A larger `below_voice_db` makes it quieter.
 - By default the music is composed by `music.py`. To use your own, put audio files
   in a `music/` folder (one is picked at random). Only use tracks you have the right to publish.
+
+## Upload to YouTube
+
+Start a video script with this block. It is not read aloud. Only videos with a
+title are uploaded.
+
+```
+---
+title: Your video title (up to 100 characters)
+description: |
+  Your description.
+tags: one, two, three
+---
+```
+
+**Actions → Upload to YouTube** runs once a day at 6:17 PM Pakistan time (GitHub
+may start it late). Each run uploads the oldest waiting video, at most one. A
+video is removed from R2 on a later run, after YouTube has finished processing
+it. The record of uploads is in your bucket at `youtube/uploaded.json`; do not
+delete it, because it prevents duplicates. Privacy and category are in
+`youtube_settings.json`.
+
+Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 ones.
+
+Until your Google project passes the YouTube API audit, uploads are locked to
+private. The uploader then stops and keeps the file. After you pass, delete the
+locked video in YouTube Studio and the next run uploads it again.
