@@ -1,4 +1,4 @@
-# voice-pie
+# voice-pie its object is in uj account
 
 Turns text scripts into narration MP3s with two fixed female voices,
 using the free [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) model.
