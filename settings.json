@@ -1,0 +1,13 @@
+{
+  "voices": {
+    "2": { "name": "heart", "mix": { "af_heart": 1.0 }, "lang": "en-us" },
+    "6": { "name": "blend", "mix": { "af_heart": 0.5, "bf_isabella": 0.5 }, "lang": "en-us" }
+  },
+  "speed": 1.0,
+  "paragraph_pause": 1.6,
+  "end_pause": 0.8,
+  "fade_seconds": 0.01,
+  "peak": 0.89,
+  "sample_rate_out": 48000,
+  "mp3_bitrate": "256k"
+}

@@ -1,0 +1,78 @@
+name: Make narration
+
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/**.txt"]
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script file, e.g. scripts/example.txt (empty = all scripts)"
+        required: false
+        type: string
+      voice:
+        description: "Voice"
+        type: choice
+        default: both
+        options: [both, "2", "6"]
+
+permissions:
+  contents: read
+
+jobs:
+  narrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          pip install -r requirements.txt
+
+      - name: Cache voice model
+        uses: actions/cache@v6
+        with:
+          path: models
+          key: kokoro-v1.0
+
+      - name: Download and verify voice model
+        run: |
+          mkdir -p models
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -s "models/$f" ] || curl -sSL --fail --retry 3 -o "models/$f" "$base/$f"
+          done
+          sha256sum -c models.sha256
+
+      - name: Make audio
+        env:
+          SCRIPT: ${{ inputs.script }}
+          VOICE: ${{ inputs.voice || 'both' }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Manual run: the chosen file, or all. Push: only new or changed scripts.
+          if [ -n "$SCRIPT" ]; then
+            files=("$SCRIPT")
+          elif [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            mapfile -d '' files < <(git diff -z --name-only --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- 'scripts/*.txt')
+          else
+            mapfile -d '' files < <(find scripts -name '*.txt' -print0 | sort -z)
+          fi
+          if [ ${#files[@]} -eq 0 ]; then echo "No scripts to read."; exit 0; fi
+          python narrate.py --voice "$VOICE" -- "${files[@]}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: narration-${{ github.run_number }}
+          path: out/*.mp3
+          if-no-files-found: ignore
