@@ -38,3 +38,17 @@ in `models/`, then:
 pip install -r requirements.txt
 python narrate.py scripts/example.txt --voice both
 ```
+
+## Make a captioned video
+
+1. Add a script as a `.txt` file in `video_scripts/` and commit it to `main`.
+2. **Actions → Make video** reads it with voice 6, picks random clips from
+   `catalog/catalogs.json`, burns in captions and uploads to R2.
+3. Find the result in your bucket under `videos/<date_time>/`:
+   the `.mp4`, a `.srt` caption file and the list of clips used.
+
+A new or changed script starts a new video. Voice, clip length, categories and
+caption style are in `video_settings.json`.
+
+Needs these repository secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, and optionally `R2_PUBLIC_URL`.

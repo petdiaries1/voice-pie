@@ -1,0 +1,85 @@
+name: Make video
+
+on:
+  push:
+    branches: [main]
+    paths: ["video_scripts/**.txt"]
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script file, e.g. video_scripts/test.txt"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation
+          pip install -r requirements.txt -r requirements-video.txt
+
+      - name: Check R2 access before the long work starts
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        run: python upload_r2.py --check
+
+      - name: Cache voice model
+        uses: actions/cache@v6
+        with:
+          path: models
+          key: kokoro-v1.0
+
+      - name: Download and verify voice model
+        run: |
+          mkdir -p models
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -s "models/$f" ] || curl -sSL --fail --retry 3 -o "models/$f" "$base/$f"
+          done
+          sha256sum -c models.sha256
+
+      - name: Make and upload videos
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          SCRIPT: ${{ inputs.script }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$SCRIPT" ]; then
+            files=("$SCRIPT")
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            mapfile -d '' files < <(git diff -z --name-only --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- 'video_scripts/*.txt')
+          else
+            mapfile -d '' files < <(find video_scripts -name '*.txt' -print0 | sort -z)
+          fi
+          for script in "${files[@]}"; do
+            name=$(basename "$script" .txt)
+            python video.py "$script"
+            python upload_r2.py -- "out/$name.mp4" "out/$name.srt" "out/$name.clips.txt"
+            rm -f "out/$name.mp4"
+          done

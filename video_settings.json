@@ -1,0 +1,25 @@
+{
+  "voice": "6",
+  "sentence_pause": 0.6,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "crf": 21,
+  "max_video_bitrate": "9M",
+  "clip_seconds": [8, 12],
+  "clip_source_seconds": [6, 60],
+  "categories": [
+    "Storm & Sky", "Fields & Crops", "Meadows & Grasslands", "Aerial & Drone",
+    "Forests & Treelines", "Water & Wetlands", "Mood & Lighting",
+    "South & Southeast Asian Landscapes", "Timelapse", "Cinematic/Mood",
+    "Birds in Flight", "Timelapse & Aerial Wildlife"
+  ],
+  "captions": {
+    "font": "Liberation Sans",
+    "size": 62,
+    "outline": 2,
+    "shadow": 2,
+    "bottom_margin": 70,
+    "chars_per_line": 42
+  }
+}
