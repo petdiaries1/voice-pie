@@ -1,0 +1,48 @@
+name: Make artwork (Cloudflare)
+
+on:
+  push:
+    branches: [main]
+    paths: ["cloudflare_art/prompt.txt", "cloudflare_art/paint.py"]
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "What to paint (empty = use cloudflare_art/prompt.txt)"
+        required: false
+        type: string
+      count:
+        description: "Versions from each model"
+        type: choice
+        default: "2"
+        options: ["1", "2", "3", "4"]
+
+permissions:
+  contents: read
+
+jobs:
+  paint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install pillow==13.0.0
+
+      - name: Paint
+        env:
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          PROMPT: ${{ inputs.prompt }}
+          COUNT: ${{ inputs.count || '1' }}
+        run: python cloudflare_art/paint.py
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: paintings-cloudflare-${{ github.run_number }}
+          path: paintings/*.png
+          if-no-files-found: ignore
