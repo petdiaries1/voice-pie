@@ -1,0 +1,18 @@
+{
+  "picture_model": "flux-2-klein-4b",
+  "picture_width": 1280,
+  "picture_height": 720,
+  "neurons_per_picture": 104.2,
+  "daily_neurons": 9500,
+  "writer_model": "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "art_style": "Classical oil painting, visible brush strokes, warm golden light, rich deep colours, cinematic composition. No text, no letters.",
+  "characters": {
+    "woman": "a beautiful adult woman in her mid twenties with long dark wavy hair and expressive eyes, wearing a deep blue shawl",
+    "man": "a handsome adult man in his late twenties with short dark hair and a neat beard, wearing a rust brown coat"
+  },
+  "sentences_per_picture": 3,
+  "most_pictures": 80,
+  "zoom": 0.1,
+  "crossfade_seconds": 0.8,
+  "auto_publish": false
+}

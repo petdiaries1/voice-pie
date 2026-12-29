@@ -1,0 +1,113 @@
+name: Make painted video
+
+on:
+  push:
+    branches: [main]
+    paths: ["story_scripts/**.txt"]
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script file, e.g. story_scripts/stop_explaining.txt (empty = finish waiting videos)"
+        required: false
+        type: string
+      publish:
+        description: "Publish: queue the video for the daily YouTube upload"
+        type: boolean
+        default: false
+  schedule:
+    # Just after Cloudflare's free allowance starts again (00:00 UTC = 5:00 AM Pakistan).
+    - cron: "20 0 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: painted-video
+  cancel-in-progress: false
+
+jobs:
+  story:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PYTHONUNBUFFERED: "1"
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt -r requirements-video.txt
+
+      - name: Is there anything to do?
+        id: gate
+        run: |
+          go=yes
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(python story.py --count-pending)" = 0 ]; then go=no; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+      - name: Install video tools
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-liberation
+
+      - name: Cache voice model
+        if: steps.gate.outputs.go == 'yes'
+        uses: actions/cache@v6
+        with:
+          path: models
+          key: kokoro-v1.0
+
+      - name: Prepare voice model
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          mkdir -p models
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do
+            [ -s "models/$f" ] || curl -sSL --fail --retry 3 -o "models/$f" "$base/$f"
+          done
+          sha256sum -c models.sha256
+          python add_timings.py models/kokoro-v1.0.onnx models/kokoro-timed.onnx
+
+      - name: Paint, narrate and save
+        if: steps.gate.outputs.go == 'yes'
+        env:
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          SCRIPT: ${{ inputs.script }}
+          PUBLISH: ${{ inputs.publish }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          files=()
+          flags=()
+          if [ "$PUBLISH" = true ]; then flags+=(--publish); fi
+          if [ -n "$SCRIPT" ]; then
+            files=("$SCRIPT")
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              mapfile -d '' files < <(git diff -z --name-only --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- 'story_scripts/*.txt')
+            else
+              mapfile -d '' files < <(find story_scripts -name '*.txt' -print0 | sort -z)
+            fi
+          else
+            flags+=(--resume)
+          fi
+          python story.py "${flags[@]}" -- "${files[@]}"
+
+      - name: Keep the thumbnail and picture list
+        if: always() && steps.gate.outputs.go == 'yes'
+        uses: actions/upload-artifact@v7
+        with:
+          name: painted-video-${{ github.run_number }}
+          path: |
+            out/*.jpg
+            out/*.pictures.txt
+          if-no-files-found: ignore
