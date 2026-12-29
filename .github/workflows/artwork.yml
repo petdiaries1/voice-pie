@@ -1,0 +1,82 @@
+name: Make artwork
+
+on:
+  push:
+    branches: [main]
+    paths: ["artwork/prompt.txt"]
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "What to paint (empty = use artwork/prompt.txt)"
+        required: false
+        type: string
+      count:
+        description: "How many versions"
+        type: choice
+        default: "2"
+        options: ["1", "2", "3", "4"]
+
+permissions:
+  contents: read
+
+jobs:
+  paint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      ENGINE_COMMIT: 400a53052b71177602590abfb33f8a39829d7d0a
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Reuse the built engine
+        id: engine
+        uses: actions/cache@v6
+        with:
+          path: engine/build/bin
+          key: sdcpp-${{ env.ENGINE_COMMIT }}
+
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          git init -q engine
+          cd engine
+          git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp "$ENGINE_COMMIT"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF
+          cmake --build build --config Release -j "$(nproc)"
+
+      - name: Download the models (about 7 GB)
+        run: |
+          mkdir -p models
+          hf=https://huggingface.co
+          get() { curl -sSL --fail --retry 3 -o "models/$1" "$2"; }
+          get diffusion.gguf "$hf/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf"
+          get llm.gguf "$hf/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+          get vae.safetensors "$hf/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
+          ls -lh models
+
+      - name: Paint
+        env:
+          PROMPT: ${{ inputs.prompt }}
+          COUNT: ${{ inputs.count || '1' }}
+        run: |
+          [ -n "$PROMPT" ] || PROMPT=$(cat artwork/prompt.txt)
+          mkdir -p paintings
+          for i in $(seq 1 "$COUNT"); do
+            seed=$((RANDOM * 32768 + RANDOM))
+            start=$(date +%s)
+            engine/build/bin/sd-cli \
+              --diffusion-model models/diffusion.gguf \
+              --llm models/llm.gguf \
+              --vae models/vae.safetensors \
+              -p "$PROMPT" --cfg-scale 1.0 --steps 8 --diffusion-fa \
+              -W 1280 -H 720 -s "$seed" -t "$(nproc)" -v \
+              -o "paintings/painting_${i}_seed${seed}.png"
+            echo "::notice::Painting $i took $(( ($(date +%s) - start) / 60 )) minutes"
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paintings-${{ github.run_number }}
+          path: paintings/*.png
