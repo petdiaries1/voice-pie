@@ -4,7 +4,6 @@ import base64
 import io
 import json
 import os
-import random
 import sys
 import time
 import urllib.error
@@ -38,8 +37,7 @@ def call(model, body, content_type):
 
 
 def schnell(prompt):
-    body = json.dumps({"prompt": prompt[:2048], "steps": 4,
-                       "seed": random.randrange(1, 2**31)}).encode()
+    body = json.dumps({"prompt": prompt[:2048], "steps": 8}).encode()
     return call("flux-1-schnell", body, "application/json")
 
 
@@ -68,6 +66,9 @@ def main():
                 break
             print(f"::notice::{name} {number}: {time.time() - start:.0f} seconds, "
                   f"painted at {picture.width}x{picture.height}")
+            if picture.width * 9 != picture.height * 16:
+                # Keep the uncut picture too: trimming to 16:9 can cut off a head.
+                picture.save(out / f"{name}_{number}_uncut.png")
             ImageOps.fit(picture, (1280, 720), Image.LANCZOS).save(out / f"{name}_{number}.png")
     sys.exit(1 if failed else 0)
 
