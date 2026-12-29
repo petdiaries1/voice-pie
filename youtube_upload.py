@@ -2,7 +2,8 @@
 """Upload one waiting video from R2 to YouTube, and clean up confirmed ones.
 
 A video is waiting when its folder under videos/ has both NAME.mp4 and NAME.json
-(the title, description and tags). The record of past uploads is kept in R2.
+(the title, description and tags). NAME.jpg, if present, becomes the thumbnail.
+The record of past uploads is kept in R2.
 """
 import argparse
 import json
@@ -61,7 +62,7 @@ def stored_keys(r2, bucket):
 
 def delete_video_files(r2, bucket, details_key, keys):
     stem = details_key[: -len(".json")]
-    for suffix in (".mp4", ".srt", ".clips.txt", ".json"):
+    for suffix in (".mp4", ".srt", ".clips.txt", ".jpg", ".json"):
         if stem + suffix in keys:
             r2.delete_object(Bucket=bucket, Key=stem + suffix)
 
@@ -96,6 +97,24 @@ def channel_titles(youtube):
             return titles
 
 
+def set_thumbnail(youtube, r2, bucket, key, entry):
+    """Attach the thumbnail. A failure never undoes or repeats the video upload."""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "thumbnail.jpg"
+            r2.download_file(bucket, key[:-5] + ".jpg", str(image))
+            youtube.thumbnails().set(
+                videoId=entry["video_id"],
+                media_body=MediaFileUpload(str(image), mimetype="image/jpeg")).execute()
+    except Exception as error:
+        entry["thumbnail_tries"] = entry.get("thumbnail_tries", 0) + 1
+        entry["thumbnail"] = "pending"
+        note("warning", f"Thumbnail not set for '{entry['title']}': {str(error)[:300]}")
+    else:
+        entry["thumbnail"] = "set"
+        note("notice", f"Thumbnail set for '{entry['title']}'.")
+
+
 # ---------- steps ----------
 
 def verify(youtube, r2, bucket, record, privacy):
@@ -110,13 +129,25 @@ def verify(youtube, r2, bucket, record, privacy):
             note("notice", f"'{entry['title']}' is no longer on YouTube. It will be uploaded again.")
             del record[key]
         else:
+            if entry.get("thumbnail") == "pending" and key[:-5] + ".jpg" in keys:
+                set_thumbnail(youtube, r2, bucket, key, entry)
             status = items[0]["status"]
             if status["uploadStatus"] in ("rejected", "failed", "deleted"):
                 entry["status"] = "failed"
             elif status["privacyStatus"] == "private" and privacy != "private":
                 entry["status"] = "locked"
             elif status["uploadStatus"] == "processed":
-                delete_video_files(r2, bucket, key, keys)
+                if entry.get("thumbnail") == "pending":
+                    if entry.get("thumbnail_tries", 0) < 3:
+                        entry["status"] = "uploaded"
+                        save_record(r2, bucket, record)
+                        continue
+                    # Give up, but keep the image so it can be added by hand.
+                    note("warning", f"Add the thumbnail for '{entry['title']}' in YouTube Studio. "
+                                    f"It is in R2 at {key[:-5]}.jpg")
+                    delete_video_files(r2, bucket, key, keys - {key[:-5] + ".jpg"})
+                else:
+                    delete_video_files(r2, bucket, key, keys)
                 entry["status"] = "done"
                 note("notice", f"'{entry['title']}' is processed. Removed it from R2.")
             else:
@@ -148,6 +179,8 @@ def upload_next(youtube, r2, bucket, record, settings):
         if title_id in on_channel:
             if entry:  # an earlier run uploaded it but stopped before saving the result
                 entry.update(status="uploaded", video_id=on_channel[title_id])
+                if key[:-5] + ".jpg" in keys:
+                    set_thumbnail(youtube, r2, bucket, key, entry)
                 save_record(r2, bucket, record)
                 note("notice", f"'{title}' had already reached YouTube. Recorded it.")
                 return
@@ -178,6 +211,9 @@ def upload_next(youtube, r2, bucket, record, settings):
             record[key]["status"] = "locked"
         save_record(r2, bucket, record)
         note("notice", f"Uploaded '{title}': https://youtu.be/{response['id']}")
+        if key[:-5] + ".jpg" in keys:
+            set_thumbnail(youtube, r2, bucket, key, record[key])
+            save_record(r2, bucket, record)
         return
 
 

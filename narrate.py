@@ -31,7 +31,7 @@ def split_front_matter(text):
 
     fields, key = {}, None
     for line in lines[1:end]:
-        match = re.match(r"^(title|description|tags):\s*(.*)$", line, re.IGNORECASE)
+        match = re.match(r"^(title|description|tags|thumbnail_text|thumbnail_style):\s*(.*)$", line, re.IGNORECASE)
         if match:
             key = match.group(1).lower()
             fields[key] = [] if match.group(2) in ("", "|") else [match.group(2)]

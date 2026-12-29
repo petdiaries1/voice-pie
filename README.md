@@ -82,6 +82,22 @@ it. The record of uploads is in your bucket at `youtube/uploaded.json`; do not
 delete it, because it prevents duplicates. Privacy and category are in
 `youtube_settings.json`.
 
+### Thumbnails
+
+Save your artwork next to the script with the same name, for example
+`video_scripts/lesson2.txt` and `video_scripts/lesson2.jpg` (or `.png`, `.webp`),
+ideally 1280x720 or larger. Commit the image before or together with the script.
+To have the headline added, put these lines in the top block:
+
+```
+thumbnail_text: PAIN|*IS YOUR*|TEACHER
+thumbnail_style: right gold
+```
+
+`|` starts a new line and `*stars*` make words red. Styles: `right` (default),
+`left` or `banner`, plus optional `gold`. Leave out `thumbnail_text` if your
+image already has its text. The font is Playfair Display (`fonts/OFL.txt`).
+
 Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 ones.
 
 Until your Google project passes the YouTube API audit, uploads are locked to

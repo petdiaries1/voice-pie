@@ -18,6 +18,7 @@ from kokoro_onnx import Kokoro
 
 from music import add_music
 from narrate import parse_script, split_front_matter, voice_style
+from thumbnail import find_artwork, make_thumbnail
 
 ROOT = Path(__file__).resolve().parent
 # A sentence ends at . ! or ? when a capital letter or a quote follows.
@@ -337,6 +338,18 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     wav, ass = work / "voice.wav", work / "captions.ass"
+
+    # First, so that a problem with the image shows up before the long work.
+    thumbnail = args.out / f"{name}.jpg"
+    thumbnail.unlink(missing_ok=True)
+    artwork = find_artwork(args.script)
+    if artwork and details.get("title"):
+        make_thumbnail(artwork, thumbnail, details.get("thumbnail_text", ""),
+                       details.get("thumbnail_style", ""))
+        print(f"::notice::{name}: thumbnail made from {artwork.name}", flush=True)
+    elif details.get("thumbnail_text"):
+        print(f"::warning::{name}: there is no image named {name}.jpg or .png next to the "
+              "script, so no thumbnail was made.", flush=True)
 
     timings, duration = make_voice(args.script, settings, voice_cfg, args.models, wav)
     print(f"::notice::{name}: narration is {duration / 60:.1f} minutes", flush=True)

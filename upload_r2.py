@@ -10,7 +10,7 @@ import boto3
 from botocore.config import Config
 
 TYPES = {".mp4": "video/mp4", ".srt": "application/x-subrip", ".txt": "text/plain",
-         ".json": "application/json"}
+         ".json": "application/json", ".jpg": "image/jpeg"}
 
 
 def setting(name):
