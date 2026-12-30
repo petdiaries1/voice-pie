@@ -15,7 +15,123 @@ permissions:
   contents: read
 
 jobs:
+  # Paints an oil-painting thumbnail for any script that has a "thumbnail_picture:"
+  # line and no image saved next to it. This takes about an hour and a half.
+  paint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    outputs:
+      scripts: ${{ steps.list.outputs.scripts }}
+      painted: ${{ steps.list.outputs.painted }}
+    env:
+      ENGINE_COMMIT: 400a53052b71177602590abfb33f8a39829d7d0a
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt -r requirements-video.txt
+
+      - name: Which scripts, and which need a painting?
+        id: list
+        env:
+          SCRIPT: ${{ inputs.script }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$SCRIPT" ]; then
+            printf '%s\n' "$SCRIPT" > scripts.lst
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git -c core.quotePath=false diff --name-only --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- 'video_scripts/*.txt' > scripts.lst
+          else
+            find video_scripts -name '*.txt' | sort > scripts.lst
+          fi
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          from narrate import split_front_matter
+          from thumbnail import find_artwork
+
+          scripts = [s for s in Path("scripts.lst").read_text().splitlines() if s]
+          todo = Path("to_paint")
+          todo.mkdir()
+          prompts = []
+          for name in scripts:
+              script = Path(name)
+              details = split_front_matter(script.read_text(encoding="utf-8-sig"))[0]
+              prompt = " ".join(details.get("thumbnail_picture", "").split())
+              if prompt and not find_artwork(script):
+                  (todo / f"{script.stem}.txt").write_text(prompt, encoding="utf-8")
+                  prompts.append(f"{script.stem}:{prompt}")
+          key = hashlib.sha256("\n".join(prompts).encode()).hexdigest()[:20]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("scripts<<END\n" + "".join(s + "\n" for s in scripts) + "END\n")
+              out.write(f"painted={'true' if prompts else 'false'}\nkey={key}\n")
+          print(f"::notice::{len(prompts)} painting(s) needed")
+          PY
+
+      # A painting that was already made is reused, so a second run does not wait again.
+      - name: Reuse the finished painting
+        id: done
+        if: steps.list.outputs.painted == 'true'
+        uses: actions/cache@v6
+        with:
+          path: paintings
+          key: thumbnail-art-${{ steps.list.outputs.key }}
+
+      - name: Reuse the built engine
+        id: engine
+        if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: engine/build/bin
+          key: sdcpp-${{ env.ENGINE_COMMIT }}
+
+      - name: Build the engine
+        if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true' && steps.engine.outputs.cache-hit != 'true'
+        run: |
+          git init -q engine
+          cd engine
+          git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp "$ENGINE_COMMIT"
+          git checkout -q FETCH_HEAD
+          git submodule update -q --init --recursive --depth 1
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF
+          cmake --build build --config Release -j "$(nproc)"
+
+      - name: Paint the thumbnail artwork
+        if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p painter paintings
+          hf=https://huggingface.co
+          get() { curl -sSL --fail --retry 3 -o "painter/$1" "$2"; }
+          get diffusion.gguf "$hf/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf"
+          get llm.gguf "$hf/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+          get vae.safetensors "$hf/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
+          for file in to_paint/*.txt; do
+            name=$(basename "$file" .txt)
+            start=$(date +%s)
+            engine/build/bin/sd-cli \
+              --diffusion-model painter/diffusion.gguf \
+              --llm painter/llm.gguf \
+              --vae painter/vae.safetensors \
+              -p "$(cat "$file")" --cfg-scale 1.0 --steps 8 --diffusion-fa \
+              -W 1280 -H 720 -s "$((RANDOM * 32768 + RANDOM))" -t "$(nproc)" -v \
+              -o "paintings/$name.png"
+            echo "::notice::Painting for $name took $(( ($(date +%s) - start) / 60 )) minutes"
+          done
+
+      - uses: actions/upload-artifact@v7
+        if: steps.list.outputs.painted == 'true'
+        with:
+          name: thumbnail-art-${{ github.run_number }}
+          path: paintings/*.png
+
   video:
+    needs: paint
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -63,6 +179,13 @@ jobs:
       - name: Add word timing to the voice model
         run: python add_timings.py models/kokoro-v1.0.onnx models/kokoro-timed.onnx
 
+      - name: Fetch the thumbnail painting
+        if: needs.paint.outputs.painted == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: thumbnail-art-${{ github.run_number }}
+          path: paintings
+
       - name: Make and upload videos
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -70,18 +193,12 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
-          SCRIPT: ${{ inputs.script }}
-          BEFORE: ${{ github.event.before }}
+          SCRIPTS: ${{ needs.paint.outputs.scripts }}
         run: |
-          if [ -n "$SCRIPT" ]; then
-            files=("$SCRIPT")
-          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            mapfile -d '' files < <(git diff -z --name-only --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- 'video_scripts/*.txt')
-          else
-            mapfile -d '' files < <(find video_scripts -name '*.txt' -print0 | sort -z)
-          fi
+          mapfile -t files < <(printf '%s' "$SCRIPTS")
           for script in "${files[@]}"; do
             name=$(basename "$script" .txt)
+            if [ -f "paintings/$name.png" ]; then cp "paintings/$name.png" "$(dirname "$script")/$name.png"; fi
             python video.py "$script"
             upload=("out/$name.mp4" "out/$name.srt" "out/$name.clips.txt")
             if [ -f "out/$name.jpg" ]; then upload+=("out/$name.jpg"); fi
@@ -90,3 +207,11 @@ jobs:
             python upload_r2.py -- "${upload[@]}"
             rm -f "out/$name.mp4"
           done
+
+      - name: Keep the thumbnail to look at
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: thumbnail-${{ github.run_number }}
+          path: out/*.jpg
+          if-no-files-found: ignore

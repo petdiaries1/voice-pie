@@ -98,6 +98,14 @@ thumbnail_style: right gold
 `left` or `banner`, plus optional `gold`. Leave out `thumbnail_text` if your
 image already has its text. The font is Playfair Display (`fonts/OFL.txt`).
 
+**Painted automatically.** With no image next to the script, add a description
+and the video workflow paints it on GitHub with Z-Image-Turbo before making the
+video. This adds about an hour and a half.
+
+```
+thumbnail_picture: Classical oil painting of ..., empty space on the right, no text
+```
+
 Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 ones.
 
 Until your Google project passes the YouTube API audit, uploads are locked to
