@@ -1,0 +1,3 @@
+# Videos already on YouTube that should get the current thumbnail look.
+# One per line: script name (in video_scripts), then the video ID. Commit to apply.
+stop_explaining -E7aQXiRS68

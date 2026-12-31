@@ -1,0 +1,52 @@
+name: Update live thumbnails
+
+on:
+  push:
+    branches: [main]
+    paths: ["live_thumbnails.txt"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read   # to fetch the paintings made by earlier runs
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt -r requirements-video.txt -r requirements-youtube.txt
+
+      - name: Fetch the paintings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p paintings
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select((.name | startswith("thumbnail-art-")) and (.expired | not)) | "\(.workflow_run.id) \(.name)"' > list.txt
+          # Newest first, so the latest painting of a script is the one kept.
+          while read -r run name; do
+            gh run download "$run" -n "$name" -D "tmp/$run"
+            cp -n "tmp/$run"/*.png paintings/
+          done < list.txt
+
+      - name: Set the thumbnails on YouTube
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: python live_thumbnail.py
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: live-thumbnail-${{ github.run_number }}
+          path: out/*.jpg
+          if-no-files-found: ignore
