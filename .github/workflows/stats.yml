@@ -1,0 +1,65 @@
+name: Channel stats
+
+on:
+  schedule:
+    - cron: "47 2 * * *"    # 7:47 AM in Pakistan
+  workflow_run:
+    workflows: ["Upload to YouTube"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: ["stats.py", ".github/workflows/stats.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish data.json on the stats-data branch
+  pages: read       # to check the page is switched on
+
+concurrency:
+  group: channel-stats
+
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r requirements-stats.txt
+
+      - name: Read the channel's numbers
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+        run: python stats.py
+
+      # One commit that is replaced every time, on its own branch, so main stays clean.
+      - name: Publish for the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out/stats
+          git init -q -b stats-data
+          git add data.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Update channel stats"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" stats-data
+
+      - name: Is the page switched on?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2>/dev/null); then
+            echo "::notice::Your stats page: ${url%/}/stats.html"
+          else
+            echo "::warning::GitHub Pages is off. Turn it on: Settings > Pages > Deploy from a branch > main, /docs."
+          fi

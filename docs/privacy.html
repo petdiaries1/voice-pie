@@ -11,7 +11,7 @@
 </head>
 <body>
 <h1>Privacy policy: Voice Pie Uploader</h1>
-<p>Last updated: 28 December 2026</p>
+<p>Last updated: 31 December 2026</p>
 <p>Voice Pie Uploader is a personal tool. The only Google account it connects to is its owner's.</p>
 
 <h2>YouTube API Services</h2>
@@ -24,6 +24,8 @@
 <li>The channel's name and whether it may upload long videos.</li>
 <li>The titles and IDs of the channel's videos, to prevent duplicate uploads.</li>
 <li>The upload and privacy status of videos it uploaded.</li>
+<li>The channel's statistics (subscribers, views, likes, comments) and, if the owner allows it, its
+YouTube Analytics and reach reports, to show them on the owner's stats page.</li>
 </ul>
 <p>It uploads videos to the channel. It does not collect data about viewers.</p>
 
@@ -31,6 +33,8 @@
 <ul>
 <li>A Google sign-in token, kept as an encrypted secret in GitHub Actions.</li>
 <li>A record of uploaded videos (title, video ID, date and status), kept in the owner's Cloudflare R2 storage.</li>
+<li>Daily channel totals and reach reports, kept in the same R2 storage.</li>
+<li>The numbers for the stats page, on GitHub. Private numbers are encrypted with the owner's password.</li>
 <li>Run logs on GitHub, which can show the channel name, video titles and video links.</li>
 </ul>
 

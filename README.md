@@ -111,3 +111,34 @@ Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 one
 Until your Google project passes the YouTube API audit, uploads are locked to
 private. The uploader then stops and keeps the file. After you pass, delete the
 locked video in YouTube Studio and the next run uploads it again.
+
+## Channel stats page
+
+`https://petdiaries1.github.io/voice-pie/stats.html` shows how the channel is
+doing. The **Channel stats** workflow refreshes it every morning and after each
+upload. GitHub Pages must be on (Settings > Pages > Deploy from a branch > `main`,
+`/docs`).
+
+| To see | Do this once |
+|---|---|
+| Subscribers, views, likes, comments | nothing |
+| A private page | add a secret `DASHBOARD_PASSWORD` (10 characters or more; a few random words is best) |
+| Watch time, subscribers gained, traffic | the password, plus a new `YT_REFRESH_TOKEN` (below) with **YouTube Analytics API** enabled |
+| Thumbnail click rate | the same, with **YouTube Reporting API** enabled. The first report takes up to two days |
+
+**New token:** in Google Cloud Console enable the two APIs above. In the
+[OAuth Playground](https://developers.google.com/oauthplayground), open the gear
+menu, tick "Use your own OAuth credentials", and enter your client ID and secret.
+Authorize these two scopes together with the channel's account, exchange the code,
+and replace the `YT_REFRESH_TOKEN` secret with the new refresh token:
+
+```
+https://www.googleapis.com/auth/youtube.force-ssl
+https://www.googleapis.com/auth/yt-analytics.readonly
+```
+
+The published file is public but, with a password, encrypted. Anyone can try
+passwords against it offline, so use a long one.
+
+**To remove it:** delete `stats.py`, `requirements-stats.txt`, `docs/stats.html`,
+`.github/workflows/stats.yml` and the `stats-data` branch.
