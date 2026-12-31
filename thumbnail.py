@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make a 1280x720 YouTube thumbnail from your artwork and an optional headline.
 
-Headline: "|" starts a new line and *stars* make words red.
-Style: "right" (default) or "left" for the side the text sits on, or "banner"
-for a black bar across the top. Add "gold" for gold lettering.
+Headline: *stars* make words red.
+Style: "top" (default) puts the headline on one line in a black bar above the
+picture, keeping your capitals. "right" or "left" put large capitals on that side
+of the picture, where "|" starts a new line, and "gold" gives gold lettering.
 """
 import argparse
 from pathlib import Path
@@ -12,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parent
 FONT = ROOT / "fonts" / "PlayfairDisplay.ttf"
+TOP_FONT = ROOT / "fonts" / "Newsreader.ttf"
+TOP_RED = (236, 32, 26)
 SIZE = (1280, 720)
 IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp")
 WHITE, RED = (250, 248, 242), (226, 42, 36)
@@ -27,7 +30,7 @@ def find_artwork(script):
     return found[0] if found else None
 
 
-def parse_headline(text):
+def parse_headline(text, capitals=True):
     """[[(word, is_red), ...], ...], one list per line."""
     lines, red = [], False
     for raw in text.split("|"):
@@ -35,7 +38,9 @@ def parse_headline(text):
         for token in raw.split():
             starts, ends = token.startswith("*"), token.rstrip(".,!?").endswith("*")
             red = red or starts
-            word = token.replace("*", "").upper()
+            word = token.replace("*", "")
+            if capitals:
+                word = word.upper()
             if word:
                 words.append((word, red))
             if ends:
@@ -94,6 +99,48 @@ def draw_lines(canvas, lines, font, size, top, anchor_x, align, gold):
             pen.text((x, y), word, font=font, anchor="lm", fill=RED if red else WHITE)
 
 
+def top_bar(source, words):
+    """One line of headline in a black bar, with the picture filling the rest."""
+    def font_at(size):
+        font = ImageFont.truetype(str(TOP_FONT), size)
+        font.set_variation_by_axes([700, 72])  # bold, display cut
+        return font
+
+    def width_of(font, line):
+        return font.getlength(" ".join(w for w, _ in line))
+
+    widest, narrowest, natural = 1244, 0.82, 0.92
+    lines = [words]
+    for size in range(146, 30, -2):
+        font = font_at(size)
+        if len(lines) == 1 and size < 92 and len(words) > 1:
+            # Too long for one readable line: break it where the two halves are most even.
+            cut = min(range(1, len(words)),
+                      key=lambda i: max(width_of(font, words[:i]), width_of(font, words[i:])))
+            lines = [words[:cut], words[cut:]]
+        if max(width_of(font, line) for line in lines) * narrowest <= widest:
+            break
+    else:
+        raise SystemExit("The thumbnail text is too long. Use fewer words.")
+
+    step = round(size * 0.98)
+    bar = step * len(lines) + round(size * 0.14)
+    canvas = Image.new("RGB", SIZE, (0, 0, 0))
+    canvas.paste(ImageOps.fit(source.convert("RGB"), (SIZE[0], SIZE[1] - bar), Image.LANCZOS,
+                              centering=(0.5, 0.25)), (0, bar))
+    for i, line in enumerate(lines):
+        layer = Image.new("RGBA", (int(width_of(font, line)) + 20, bar), (0, 0, 0, 0))
+        pen, x = ImageDraw.Draw(layer), 10
+        for word, red in line:
+            pen.text((x, round(size * 0.8) + i * step), word, font=font, anchor="ls",
+                     fill=TOP_RED if red else WHITE)
+            x += font.getlength(word + " ")
+        squeeze = min(natural, widest / width_of(font, line))
+        layer = layer.resize((round(layer.width * squeeze), bar), Image.LANCZOS)
+        canvas.paste(layer, ((SIZE[0] - layer.width) // 2, 0), layer)
+    return canvas.convert("RGBA")
+
+
 def make_thumbnail(artwork, out_path, text="", style=""):
     """Write a JPEG under YouTube's 2 MB limit. Without text the artwork is only resized."""
     source = ImageOps.exif_transpose(Image.open(artwork))
@@ -102,28 +149,25 @@ def make_thumbnail(artwork, out_path, text="", style=""):
               "1280x720 or larger will look sharper.")
     canvas = ImageOps.fit(source.convert("RGBA"), SIZE, Image.LANCZOS)
 
-    lines = parse_headline(text)
-    if lines:
-        words = style.lower().split()
-        unknown = set(words) - {"left", "right", "banner", "gold"}
-        if unknown:
-            raise SystemExit(f"Unknown thumbnail_style: {' '.join(sorted(unknown))}")
+    words = style.lower().split()
+    unknown = set(words) - {"top", "banner", "left", "right", "gold"}
+    if unknown:
+        raise SystemExit(f"Unknown thumbnail_style: {' '.join(sorted(unknown))}")
+    on_side = bool({"left", "right", "gold"} & set(words))
+    lines = parse_headline(text, capitals=on_side)
+    if lines and not on_side:
+        canvas = top_bar(source, [(word.replace("'", "\u2019"), red) for line in lines for word, red in line])
+    elif lines:
         gold = "gold" in words
-        if "banner" in words:
-            font, size = fit(lines, 1180, 220, 100)
-            height = int(size * 1.08 * len(lines) + 44)
-            ImageDraw.Draw(canvas).rectangle((0, 0, SIZE[0], height), fill=(8, 8, 8, 255))
-            draw_lines(canvas, lines, font, size, 22, SIZE[0] / 2, "center", gold)
-        else:
-            left = "left" in words
-            fade = Image.linear_gradient("L").rotate(90 if not left else -90).resize((820, SIZE[1]))
-            dark = Image.new("RGBA", (820, SIZE[1]), (0, 0, 0, 0))
-            dark.putalpha(fade.point(lambda v: min(200, int(v * 1.2))))
-            canvas.alpha_composite(dark, (0 if left else SIZE[0] - 820, 0))
-            font, size = fit(lines, 640, 620, 170)
-            top = (SIZE[1] - size * 1.08 * len(lines)) / 2
-            draw_lines(canvas, lines, font, size, top, 60 if left else SIZE[0] - 60,
-                       "left" if left else "right", gold)
+        left = "left" in words
+        fade = Image.linear_gradient("L").rotate(90 if not left else -90).resize((820, SIZE[1]))
+        dark = Image.new("RGBA", (820, SIZE[1]), (0, 0, 0, 0))
+        dark.putalpha(fade.point(lambda v: min(200, int(v * 1.2))))
+        canvas.alpha_composite(dark, (0 if left else SIZE[0] - 820, 0))
+        font, size = fit(lines, 640, 620, 170)
+        top = (SIZE[1] - size * 1.08 * len(lines)) / 2
+        draw_lines(canvas, lines, font, size, top, 60 if left else SIZE[0] - 60,
+                   "left" if left else "right", gold)
 
     for quality in (92, 85, 75, 65):
         canvas.convert("RGB").save(out_path, "JPEG", quality=quality, optimize=True)

@@ -1,0 +1,52 @@
+name: Redo waiting thumbnails
+
+on:
+  push:
+    branches: [main]
+    paths: ["thumbnail.py", "redo_thumbnails.py", ".github/workflows/thumbnails.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read   # to fetch the paintings made by earlier runs
+
+jobs:
+  redo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -r requirements.txt -r requirements-video.txt -r requirements-youtube.txt
+
+      - name: Fetch the paintings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p paintings
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select((.name | startswith("thumbnail-art-")) and (.expired | not)) | "\(.workflow_run.id) \(.name)"' > list.txt
+          # Newest first, so the latest painting of a script is the one kept.
+          while read -r run name; do
+            gh run download "$run" -n "$name" -D "tmp/$run"
+            cp -n "tmp/$run"/*.png paintings/
+          done < list.txt
+
+      - name: Redo the thumbnails
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: python redo_thumbnails.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: new-thumbnail-${{ github.run_number }}
+          path: out/*.jpg
+          if-no-files-found: ignore

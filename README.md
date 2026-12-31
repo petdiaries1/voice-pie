@@ -90,20 +90,26 @@ ideally 1280x720 or larger. Commit the image before or together with the script.
 To have the headline added, put these lines in the top block:
 
 ```
-thumbnail_text: PAIN|*IS YOUR*|TEACHER
-thumbnail_style: right gold
+thumbnail_text: Stop *Explaining* Yourself
 ```
 
-`|` starts a new line and `*stars*` make words red. Styles: `right` (default),
-`left` or `banner`, plus optional `gold`. Leave out `thumbnail_text` if your
-image already has its text. The font is Playfair Display (`fonts/OFL.txt`).
+The headline goes on one line in a black bar across the top, in Newsreader Bold
+(`fonts/OFL-Newsreader.txt`), with your capitals kept. `*stars*` make words red.
+About five words reads best. Leave out `thumbnail_text` if your image already has
+its text.
+
+For large capitals on one side instead, add `thumbnail_style: right` or `left`
+(with optional `gold`), where `|` starts a new line.
+
+Changing the look in `thumbnail.py` remakes the thumbnails of videos still waiting
+to upload (**Redo waiting thumbnails** workflow).
 
 **Painted automatically.** With no image next to the script, add a description
 and the video workflow paints it on GitHub with Z-Image-Turbo before making the
 video. This adds about an hour and a half.
 
 ```
-thumbnail_picture: Classical oil painting of ..., empty space on the right, no text
+thumbnail_picture: Classical oil painting of ..., subject large, fills the frame, no text
 ```
 
 Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 ones.
