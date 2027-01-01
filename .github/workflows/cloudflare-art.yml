@@ -3,26 +3,16 @@ name: Make artwork (Cloudflare)
 on:
   push:
     branches: [main]
-    paths: ["cloudflare_art/prompt.txt", "cloudflare_art/paint.py"]
+    paths: ["cloudflare_art/jobs.json"]
   workflow_dispatch:
-    inputs:
-      prompt:
-        description: "What to paint (empty = use cloudflare_art/prompt.txt)"
-        required: false
-        type: string
-      count:
-        description: "Versions from each model"
-        type: choice
-        default: "2"
-        options: ["1", "2", "3", "4"]
 
 permissions:
-  contents: read
+  contents: write   # to publish the test pictures on the art-preview branch
 
 jobs:
   paint:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -36,13 +26,21 @@ jobs:
         env:
           CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          PROMPT: ${{ inputs.prompt }}
-          COUNT: ${{ inputs.count || '1' }}
         run: python cloudflare_art/paint.py
 
       - uses: actions/upload-artifact@v7
-        if: always()
         with:
           name: paintings-cloudflare-${{ github.run_number }}
-          path: paintings/*.png
-          if-no-files-found: ignore
+          path: paintings/*.jpg
+
+      # Replaced on every run, on its own branch, so main stays clean.
+      - name: Show them on the art-preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd paintings
+          git init -q -b art-preview
+          git add -- *.jpg
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Test paintings from run $GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" art-preview
+          echo "::notice::See them at https://github.com/$GITHUB_REPOSITORY/tree/art-preview"

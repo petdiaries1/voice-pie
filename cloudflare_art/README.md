@@ -1,14 +1,15 @@
 # Cloudflare artwork (experiment)
 
-Paints the same description with FLUX.1 schnell and FLUX.2 klein 4B on Cloudflare
-Workers AI, so you can compare them. It does not change any other workflow.
+Tests how well Cloudflare Workers AI paints in oils. It does not change any other
+workflow.
 
-- Run it: **Actions → Make artwork (Cloudflare) → Run workflow**, or edit
-  `cloudflare_art/prompt.txt` and commit it.
-- Get the pictures from **Artifacts** at the bottom of the run page.
+- `jobs.json` lists the painting styles, the subjects and which model paints what.
+  Commit a change to it, or use **Actions → Make artwork (Cloudflare) → Run workflow**.
+- The pictures appear on the
+  [`art-preview` branch](../../tree/art-preview) and under **Artifacts**.
 - Needs the secrets `CF_AI_TOKEN` and `R2_ACCOUNT_ID`.
-- The free allowance is 10,000 neurons a day. One picture from each model uses
-  roughly 200.
-- Schnell paints a square, so it is trimmed to 16:9. The uncut picture is saved too.
+- The free allowance is 10,000 neurons a day. Roughly: klein 4B 104 a picture,
+  schnell 96, klein 9B 1,360.
 
-**To remove it:** delete `cloudflare_art/` and `.github/workflows/cloudflare-art.yml`.
+**To remove it:** delete `cloudflare_art/`, `.github/workflows/cloudflare-art.yml`
+and the `art-preview` branch.
