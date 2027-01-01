@@ -1,20 +1,76 @@
 {
   "styles": {
-    "academic": "An original 19th century oil painting on canvas in the manner of John William Waterhouse and the academic painters, photographed in a museum. Visible bristle brushstrokes, thick paint on the highlights, canvas weave, fine cracks in old varnish, soft painted edges. It shows {subject}. Hand painted, no text, no letters.",
-    "impasto": "A close photograph of a real oil painting with very thick impasto paint. Bold palette knife ridges and broad hog bristle strokes catch the light, paint stands up from the canvas, edges are loose and unblended. The painting shows {subject}. No text, no letters.",
+    "academic": "An original 19th century oil painting on canvas in the manner of John William Waterhouse and the academic painters, photographed in a museum. Visible bristle brushstrokes, thick paint on the highlights, canvas weave, fine cracks in old varnish, soft painted edges. It shows {subject}. Hand painted, no text, no letters, no signature.",
+    "impasto": "A close photograph of a real oil painting with very thick impasto paint. Bold palette knife ridges and broad hog bristle strokes catch the light, paint stands up from the canvas, edges are loose and unblended. The painting shows {subject}. No text, no letters, no signature.",
     "baroque": "Old master oil painting from the 1600s in the manner of Rembrandt. Deep brown shadows, glowing candlelit skin built from layered glazes, rough textured strokes, craquelure across the aged surface. It shows {subject}. No text, no letters.",
-    "sargent": "Loose, expressive oil portrait on linen in the manner of John Singer Sargent. Confident visible strokes, dabs of pure colour, unfinished brushy background, raw canvas showing at the corners. It shows {subject}. No text, no letters."
+    "sargent": "Loose, expressive oil painting on linen in the manner of John Singer Sargent, filling the whole frame edge to edge. Confident visible brushstrokes, dabs of pure colour, a brushy soft background. It shows {subject}. No text, no letters, no signature."
   },
   "subjects": {
-    "window": "a beautiful adult woman in her twenties with long dark wavy hair and a deep blue shawl, sitting by a tall window at dusk beside a candle, her face large in the picture",
-    "station": "a handsome adult man in his late twenties with short dark hair and a trimmed beard in a rust brown coat, sitting on an old railway platform bench at dusk, lamps glowing, shown from the chest up"
+    "station": "a handsome adult man in his late twenties with short dark hair and a trimmed beard in a rust brown coat, sitting on an old railway platform bench at dusk, lamps glowing, shown from the chest up",
+    "garden": "a beautiful adult woman in her twenties with long dark wavy hair in a flowing ivory dress and a deep blue shawl, sitting in a rose garden in late afternoon light, looking thoughtful, shown from the waist up",
+    "table": "a beautiful adult woman and a handsome adult man in their twenties, both elegantly dressed, in serious conversation across a small candlelit table, their faces large and expressive",
+    "lantern": "a handsome adult man in his late twenties with a trimmed beard and a dark cloak, holding a glowing lantern on a misty forest path at night, shown from the chest up"
   },
   "pictures": [
-    {"model": "flux-2-klein-4b", "style": "academic", "subject": "window"},
-    {"model": "flux-2-klein-4b", "style": "impasto", "subject": "window"},
-    {"model": "flux-2-klein-4b", "style": "baroque", "subject": "window"},
-    {"model": "flux-2-klein-4b", "style": "sargent", "subject": "window"},
-    {"model": "flux-2-klein-9b", "style": "academic", "subject": "window"},
-    {"model": "flux-1-schnell", "style": "impasto", "subject": "window"}
+    {
+      "model": "flux-2-klein-4b",
+      "style": "academic",
+      "subject": "station"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "impasto",
+      "subject": "station"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "sargent",
+      "subject": "station"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "academic",
+      "subject": "garden"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "impasto",
+      "subject": "garden"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "sargent",
+      "subject": "garden"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "academic",
+      "subject": "table"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "impasto",
+      "subject": "table"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "sargent",
+      "subject": "table"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "academic",
+      "subject": "lantern"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "impasto",
+      "subject": "lantern"
+    },
+    {
+      "model": "flux-2-klein-4b",
+      "style": "sargent",
+      "subject": "lantern"
+    }
   ]
 }
