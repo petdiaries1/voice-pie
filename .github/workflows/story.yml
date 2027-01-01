@@ -3,7 +3,7 @@ name: Make painted video
 on:
   push:
     branches: [main]
-    paths: ["story_scripts/**.txt"]
+    paths: ["story_scripts/**.txt", "story_publish.txt"]
   workflow_dispatch:
     inputs:
       script:
@@ -19,7 +19,7 @@ on:
     - cron: "20 0 * * *"
 
 permissions:
-  contents: read
+  contents: write  # only to put the preview pictures on the story-preview branch
 
 concurrency:
   group: painted-video
@@ -100,7 +100,31 @@ jobs:
           else
             flags+=(--resume)
           fi
+          # Naming a video in story_publish.txt queues it for the YouTube upload.
+          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+              && ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- story_publish.txt; then
+            while read -r name; do
+              if [ -f "story_scripts/$name.txt" ]; then files+=("story_scripts/$name.txt"); flags+=(--publish); fi
+            done < <(git diff -U0 "$BEFORE" "$GITHUB_SHA" -- story_publish.txt | sed -n 's/^+\([^+#].*\)$/\1/p')
+          fi
+          if [ ${#files[@]} = 0 ] && [ "$GITHUB_EVENT_NAME" = push ]; then exit 0; fi
           python story.py "${flags[@]}" -- "${files[@]}"
+
+      - name: Show the thumbnail and pictures on the story-preview branch
+        if: always() && steps.gate.outputs.go == 'yes'
+        run: |
+          shopt -s nullglob
+          found=(out/*.jpg out/*.pictures.txt)
+          [ ${#found[@]} -gt 0 ] || exit 0
+          mkdir preview
+          cp "${found[@]}" preview/
+          cd preview
+          git init -q -b story-preview
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Preview of the latest painted video"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" story-preview
 
       - name: Keep the thumbnail and picture list
         if: always() && steps.gate.outputs.go == 'yes'

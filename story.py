@@ -221,11 +221,12 @@ def write_descriptions(name, passages, settings, store, allowance):
     instructions = (
         "You write picture descriptions for a slideshow of oil paintings that illustrates a "
         "narrated essay. For each numbered passage write one description, at most 35 words, of a "
-        "concrete scene that fits its meaning. Use the placeholders {woman} and {man} for the two "
-        "recurring adult characters and do not describe their looks. Everyone is an adult, fully "
-        "and elegantly dressed, and the scene is tasteful. Vary places, moods and camera distance. "
-        "No text, signs or screens in the picture. Answer with only a JSON array of strings, one "
-        "for each passage, in order.")
+        "concrete scene that fits its meaning. It can show anything that suits the words: people "
+        "from any age of history, animals, places, objects or a symbol. Any people are adults, "
+        "fully dressed, and the scene is tasteful. Vary subjects, places, moods and camera "
+        "distance. No text, signs or screens in the picture. Start each one in lower case, as the "
+        "end of the sentence 'It shows ...'. Answer with only a JSON array of strings, one for "
+        "each passage, in order.")
     for start in range(0, len(missing), 10):
         batch = missing[start:start + 10]
         request = {"messages": [
@@ -262,9 +263,8 @@ def write_descriptions(name, passages, settings, store, allowance):
 
 
 def full_prompt(description, settings):
-    for name, looks in settings["characters"].items():
-        description = description.replace("{%s}" % name, looks)
-    return f"{description.rstrip('. ')}. {settings['art_style']}"
+    """The description placed into the painting style at {subject}."""
+    return settings["art_style"].replace("{subject}", description.rstrip(". "))
 
 
 def thumbnail_words(title):
@@ -289,8 +289,8 @@ def plan(script, settings, store, allowance):
         passages = [" ".join(sentences[a:b]) for a, b in zip(firsts, firsts[1:] + [len(sentences)])]
         groups = list(zip(firsts, write_descriptions(script.stem, passages, settings, store, allowance)))
     thumbnail = details.get("thumbnail_picture") or (
-        "Close portrait of {woman} on the left third of the frame, looking at the viewer, plain very "
-        "dark background, wide empty dark space on the right")
+        "a beautiful adult woman in her mid twenties with expressive eyes, her face close and large, "
+        "filling the frame, looking at the viewer")
     prompts = [full_prompt(description, settings) for _, description in groups]
     prompts.append(full_prompt(thumbnail, settings))  # the thumbnail is last
     keys = [f"story/pictures/{digest(settings['picture_model'], settings['picture_width'], settings['picture_height'], p)}.jpg"

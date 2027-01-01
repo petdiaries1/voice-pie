@@ -5,11 +5,7 @@
   "neurons_per_picture": 104.2,
   "daily_neurons": 9500,
   "writer_model": "@cf/meta/llama-4-scout-17b-16e-instruct",
-  "art_style": "Classical oil painting, visible brush strokes, warm golden light, rich deep colours, cinematic composition. No text, no letters.",
-  "characters": {
-    "woman": "a beautiful adult woman in her mid twenties with long dark wavy hair and expressive eyes, wearing a deep blue shawl",
-    "man": "a handsome adult man in his late twenties with short dark hair and a neat beard, wearing a rust brown coat"
-  },
+  "art_style": "An original 19th century oil painting on canvas in the manner of John William Waterhouse and the academic painters, photographed in a museum. Visible bristle brushstrokes, thick paint on the highlights, canvas weave, fine cracks in old varnish, soft painted edges. It shows {subject}. Hand painted, no text, no letters, no signature.",
   "sentences_per_picture": 3,
   "most_pictures": 80,
   "zoom": 0.1,
