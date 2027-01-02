@@ -105,11 +105,13 @@ Changing the look in `thumbnail.py` remakes the thumbnails of videos still waiti
 to upload (**Redo waiting thumbnails** workflow).
 
 **Painted automatically.** With no image next to the script, add a description
-and the video workflow paints it on GitHub with Z-Image-Turbo before making the
-video. This adds about an hour and a half.
+and the video workflow paints it on Cloudflare (FLUX.2 klein 4B) in an academic
+oil-painting style before making the video. Describe only who or what to paint;
+the style is in `paint_thumbnail.py`. It needs the `CF_AI_TOKEN` secret and part of
+the day's free allowance.
 
 ```
-thumbnail_picture: Classical oil painting of ..., subject large, fills the frame, no text
+thumbnail_picture: a beautiful adult woman ..., face large, looking at the viewer
 ```
 
 Secrets: `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, plus the R2 ones.

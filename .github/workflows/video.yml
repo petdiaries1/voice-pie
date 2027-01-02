@@ -15,16 +15,14 @@ permissions:
   contents: read
 
 jobs:
-  # Paints an oil-painting thumbnail for any script that has a "thumbnail_picture:"
-  # line and no image saved next to it. This takes about an hour and a half.
+  # Paints an oil-painting thumbnail on Cloudflare for any script that has a
+  # "thumbnail_picture:" line and no image saved next to it.
   paint:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 20
     outputs:
       scripts: ${{ steps.list.outputs.scripts }}
       painted: ${{ steps.list.outputs.painted }}
-    env:
-      ENGINE_COMMIT: 400a53052b71177602590abfb33f8a39829d7d0a
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,55 +72,21 @@ jobs:
           print(f"::notice::{len(prompts)} painting(s) needed")
           PY
 
-      # A painting that was already made is reused, so a second run does not wait again.
+      # A painting that was already made is reused, so a second run paints nothing.
       - name: Reuse the finished painting
         id: done
         if: steps.list.outputs.painted == 'true'
         uses: actions/cache@v6
         with:
           path: paintings
-          key: thumbnail-art-${{ steps.list.outputs.key }}
-
-      - name: Reuse the built engine
-        id: engine
-        if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true'
-        uses: actions/cache@v6
-        with:
-          path: engine/build/bin
-          key: sdcpp-${{ env.ENGINE_COMMIT }}
-
-      - name: Build the engine
-        if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true' && steps.engine.outputs.cache-hit != 'true'
-        run: |
-          git init -q engine
-          cd engine
-          git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp "$ENGINE_COMMIT"
-          git checkout -q FETCH_HEAD
-          git submodule update -q --init --recursive --depth 1
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF
-          cmake --build build --config Release -j "$(nproc)"
+          key: thumbnail-art-${{ steps.list.outputs.key }}-${{ hashFiles('paint_thumbnail.py') }}
 
       - name: Paint the thumbnail artwork
         if: steps.list.outputs.painted == 'true' && steps.done.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p painter paintings
-          hf=https://huggingface.co
-          get() { curl -sSL --fail --retry 3 -o "painter/$1" "$2"; }
-          get diffusion.gguf "$hf/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf"
-          get llm.gguf "$hf/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
-          get vae.safetensors "$hf/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors"
-          for file in to_paint/*.txt; do
-            name=$(basename "$file" .txt)
-            start=$(date +%s)
-            engine/build/bin/sd-cli \
-              --diffusion-model painter/diffusion.gguf \
-              --llm painter/llm.gguf \
-              --vae painter/vae.safetensors \
-              -p "$(cat "$file")" --cfg-scale 1.0 --steps 8 --diffusion-fa \
-              -W 1280 -H 720 -s "$((RANDOM * 32768 + RANDOM))" -t "$(nproc)" -v \
-              -o "paintings/$name.png"
-            echo "::notice::Painting for $name took $(( ($(date +%s) - start) / 60 )) minutes"
-          done
+        env:
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: python paint_thumbnail.py
 
       - uses: actions/upload-artifact@v7
         if: steps.list.outputs.painted == 'true'
